@@ -28,22 +28,9 @@ class _MushafPagerState extends State<MushafPager> {
   late final PageController pages;
   late int current;
   late Future<void> preparing;
-  final loadingStage = ValueNotifier(MushafLoadingStage.page);
-  int request = 0;
-  Future<void> _prepare(int page) {
-    final active = ++request;
-    loadingStage.value = MushafLoadingStage.page;
-    final custom = widget.preparePage;
-    return (custom != null
-            ? custom(page)
-            : QcfMushafService.preparePage(
-                page,
-                onStage: (stage) {
-                  if (mounted && active == request) loadingStage.value = stage;
-                },
-              ))
-        .timeout(const Duration(seconds: 30));
-  }
+  Future<void> _prepare(int page) =>
+      (widget.preparePage ?? QcfMushafService.preparePage)(page)
+          .timeout(const Duration(seconds: 30));
 
   @override
   void initState() {
@@ -51,6 +38,7 @@ class _MushafPagerState extends State<MushafPager> {
     current = QcfMushafService.pageFor(widget.position);
     pages = PageController(initialPage: current - 1);
     preparing = _prepare(current);
+    QcfMushafService.prefetch([current - 1, current + 1]);
   }
 
   @override
@@ -68,8 +56,6 @@ class _MushafPagerState extends State<MushafPager> {
 
   @override
   void dispose() {
-    request++;
-    loadingStage.dispose();
     pages.dispose();
     super.dispose();
   }
@@ -86,7 +72,10 @@ class _MushafPagerState extends State<MushafPager> {
           }),
         );
       }
-      final ready = snapshot.connectionState == ConnectionState.done;
+      final ready =
+          snapshot.connectionState == ConnectionState.done ||
+          (widget.preparePage == null &&
+              QcfMushafService.isPagePrepared(current));
       // Retain the page controller while preparing the next page's QCF font.
       // Opaque cover prevents private-use glyphs from appearing before loading.
       return Stack(
@@ -118,6 +107,7 @@ class _MushafPagerState extends State<MushafPager> {
                   onPageChanged: (page) {
                     if (page == current) return;
                     current = page;
+                    QcfMushafService.prefetch([page - 1, page + 1]);
                     setState(() {
                       preparing = _prepare(page);
                     });
@@ -130,19 +120,7 @@ class _MushafPagerState extends State<MushafPager> {
                 ),
               ),
             ),
-          if (!ready)
-            Positioned.fill(
-              child: ValueListenableBuilder(
-                valueListenable: loadingStage,
-                builder: (context, stage, _) => MushafLoadingView(
-                  surah: widget.controller.quran.name(
-                    QcfMushafService.pageStart(current).surah,
-                  ),
-                  page: current,
-                  stage: stage,
-                ),
-              ),
-            ),
+          if (!ready) Positioned.fill(child: const MushafLoadingView()),
         ],
       );
     },

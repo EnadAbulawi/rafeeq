@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../app/controllers/app_controller.dart';
-import '../../../../shared/widgets/app_widgets.dart';
-import '../../../settings/views/settings_view.dart';
+import '../../../../core/dates/hijri_date.dart';
 
 class HomeGreetingHeader extends StatelessWidget {
   const HomeGreetingHeader({super.key, required this.controller});
@@ -12,113 +11,50 @@ class HomeGreetingHeader extends StatelessWidget {
     padding: const EdgeInsets.only(top: 4, bottom: 20),
     child: LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 340 ||
-            MediaQuery.textScalerOf(context).scale(14) > 18) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      arabicNumber(
-                        MaterialLocalizations.of(context)
-                            .formatMediumDate(controller.clock()),
-                      ),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  _HeaderAction(
-                    tooltip: 'تبديل المظهر',
-                    icon: controller.dark
-                        ? Icons.light_mode_outlined
-                        : Icons.dark_mode_outlined,
-                    onTap: controller.toggleTheme,
-                  ),
-                  const SizedBox(width: 8),
-                  _settings(context),
-                ],
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'السلام عليكم ورحمة الله',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'رفيقك اليومي للذكر والقرآن والتأمل',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          );
-        }
+        final compact =
+            constraints.maxWidth < 340 ||
+            MediaQuery.textScalerOf(context).scale(14) > 18;
+        final actions = [
+          _HeaderAction(
+            tooltip: 'تبديل المظهر',
+            icon: controller.dark
+                ? Icons.light_mode_outlined
+                : Icons.dark_mode_outlined,
+            onTap: controller.toggleTheme,
+          ),
+        ];
         return Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    arabicNumber(
-                      MaterialLocalizations.of(context)
-                          .formatMediumDate(controller.clock()),
-                    ),
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
                   const Text(
                     'السلام عليكم ورحمة الله',
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
                   ),
-                  const Text(
-                    'رفيقك اليومي للذكر والقرآن والتأمل',
-                    style: TextStyle(fontSize: 11),
+                  const SizedBox(height: 6),
+                  Text(
+                    arabicHijriDate(controller.clock()),
+                    key: const Key('home-hijri-date'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.6,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 4),
-            _HeaderAction(
-              tooltip: 'تبديل المظهر',
-              icon: controller.dark
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-              onTap: controller.toggleTheme,
-            ),
-            _HeaderAction(
-              tooltip: 'الإعدادات',
-              icon: Icons.settings_outlined,
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (_) => SettingsView(controller: controller),
-                ),
-              ),
-            ),
+            const SizedBox(width: 12),
+            if (compact)
+              Column(mainAxisSize: MainAxisSize.min, children: actions)
+            else
+              Row(mainAxisSize: MainAxisSize.min, children: actions),
           ],
         );
       },
-    ),
-  );
-
-  Widget _settings(BuildContext context) => _HeaderAction(
-    tooltip: 'الإعدادات',
-    icon: Icons.settings_outlined,
-    onTap: () => Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => SettingsView(controller: controller),
-      ),
     ),
   );
 }

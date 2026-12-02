@@ -1,7 +1,10 @@
-# Validation — 2026-11-17
+# Validation — 2026-12-02 / 1.1.0+3
 
 - Flutter 3.47.2 / Dart 3.13.2 on Windows.
-- Application source verification: flutter analyze clean and 69 tests passed.
+- Application source verification: flutter analyze clean and 73 tests passed.
+- Latest coverage includes Hijri formatting/day rollover, minimal splash branding,
+  first-frame Quran entry for an uncached destination, relocated settings and
+  tapping the raised part of the centered Quran button.
 - Tests cover counters, persistence/migration, canonical Quran IDs, attributed
   content, QCF cold loading/timeout/retry, audio controllers, notification consent,
   plugin channel arguments, timezone/DST, cold notification routing, light/dark UI,

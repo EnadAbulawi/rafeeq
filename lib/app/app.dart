@@ -13,7 +13,10 @@ import '../features/quran/views/quran_view.dart';
 import '../features/quran/repositories/quran_repository.dart';
 import '../shared/widgets/app_widgets.dart';
 import '../features/adhkar/views/adhkar_reader_view.dart';
-import '../features/quran/views/quran_reader_view.dart';
+import '../features/quran/views/open_quran_reader.dart';
+import '../features/quran/services/qcf_mushaf_service.dart';
+import 'views/splash_view.dart';
+import 'views/bottom_navigation.dart';
 import '../features/settings/views/settings_view.dart';
 import 'controllers/app_controller.dart';
 
@@ -26,12 +29,25 @@ class RafeeqBootstrap extends StatefulWidget {
 class _RafeeqBootstrapState extends State<RafeeqBootstrap> {
   late Future<AppController> loading = _load();
   Future<AppController> _load() async {
+    // Metadata initialization overlaps local storage/content loading.
+    final firstPage = QcfMushafService.preparePage(1);
+    // Attach an error handler immediately; retry remains available in the reader.
+    final warmup = firstPage.catchError((Object error) {
+      debugPrint('Initial Mushaf preparation failed: $error');
+    });
     await QuranRepository.load();
     final data = await AdhkarRepository.load();
     final store = await SqliteStore.open();
     final controller = AppController(store, data);
     try {
       await controller.load();
+      await warmup.timeout(const Duration(seconds: 4), onTimeout: () {});
+      final saved = controller.lastReading;
+      QcfMushafService.startBackgroundPrefetch([
+        if (saved != null) QcfMushafService.pageFor(saved),
+        QcfMushafService.pageFor(const ReadingPosition(13, 28)),
+        2,
+      ]);
       unawaited(controller.reminders.refresh());
       return controller;
     } catch (e, stack) {
@@ -53,28 +69,18 @@ class _RafeeqBootstrapState extends State<RafeeqBootstrap> {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: AppTheme.create(false),
         debugShowCheckedModeBanner: false,
-        home: Scaffold(
-          body: SafeArea(
-            child: Center(
-              child: snapshot.hasError
-                  ? AppMessage(
+        home: snapshot.hasError
+            ? Scaffold(
+                body: SafeArea(
+                  child: Center(
+                    child: AppMessage(
                       'تعذر فتح البيانات المحلية. لن تُحذف بياناتك. أعد المحاولة.',
                       retry: () => setState(() => loading = _load()),
-                    )
-                  : const Padding(
-                      padding: EdgeInsets.all(40),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('رَفِيق', style: TextStyle(fontSize: 32)),
-                          SizedBox(height: 24),
-                          LinearProgressIndicator(),
-                        ],
-                      ),
                     ),
-            ),
-          ),
-        ),
+                  ),
+                ),
+              )
+            : const RafeeqSplashView(),
       );
     },
   );
@@ -132,15 +138,20 @@ class _RafeeqAppState extends State<RafeeqApp> with WidgetsBindingObserver {
         return;
       }
       widget.controller.reminders.destination.value = null;
+      if (target == 'reading') {
+        unawaited(
+          openQuranReader(
+            navigator.currentState!.overlay!.context,
+            widget.controller,
+            widget.controller.lastReading ?? const ReadingPosition(1, 1),
+          ),
+        );
+        return;
+      }
       final page = switch (target) {
         'morning' || 'evening' => AdhkarReaderView(
           controller: widget.controller,
           category: target,
-        ),
-        'reading' => QuranReaderView(
-          controller: widget.controller,
-          position:
-              widget.controller.lastReading ?? const ReadingPosition(1, 1),
         ),
         'salawat' => CounterView(controller: widget.controller, salawat: true),
         _ => NotificationSettingsView(controller: widget.controller),
@@ -239,52 +250,75 @@ class _AppShell extends StatefulWidget {
 
 class _AppShellState extends State<_AppShell> {
   int tab = 0;
-  void navigate(int value) => setState(() => tab = value);
+  bool salawat = false;
+  void navigate(int value) => setState(() {
+    tab = value;
+    salawat = false;
+  });
+  void navigateHome(int value) {
+    if (value == 4) {
+      setState(() {
+        tab = 3;
+        salawat = true;
+      });
+    } else {
+      navigate(value);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: ListenableBuilder(
-            listenable: widget.controller,
-            builder: (context, _) => switch (tab) {
-              1 => AdhkarView(controller: widget.controller),
-              2 => QuranView(controller: widget.controller),
-              3 => CounterView(controller: widget.controller),
-              4 => CounterView(controller: widget.controller, salawat: true),
-              _ => HomeView(controller: widget.controller, navigate: navigate),
-            },
+    body: Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListenableBuilder(
+              listenable: widget.controller,
+              builder: (context, _) => switch (tab) {
+                1 => AdhkarView(controller: widget.controller),
+                2 => QuranView(controller: widget.controller),
+                3 => CounterView(
+                  controller: widget.controller,
+                  salawat: salawat,
+                ),
+                4 => SettingsView(controller: widget.controller),
+                _ => HomeView(
+                  controller: widget.controller,
+                  navigate: navigateHome,
+                ),
+              },
+            ),
           ),
         ),
       ),
     ),
-    bottomNavigationBar: NavigationBar(
+    floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+    floatingActionButton: Semantics(
+      selected: tab == 2,
+      child: SizedBox.square(
+        dimension: 64,
+        child: FloatingActionButton(
+          key: const ValueKey('nav-2'),
+          tooltip: 'المصحف',
+          onPressed: () => navigate(2),
+          backgroundColor: Theme.of(context).colorScheme.primary,
+          foregroundColor: Theme.of(context).colorScheme.onPrimary,
+          elevation: 2,
+          shape: CircleBorder(
+            side: BorderSide(
+              color: Theme.of(context).colorScheme.surface,
+              width: 4,
+            ),
+          ),
+          child: const Icon(Icons.menu_book_rounded, size: 28),
+        ),
+      ),
+    ),
+    bottomNavigationBar: RafeeqBottomNavigation(
       selectedIndex: tab,
-      onDestinationSelected: navigate,
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.home_outlined),
-          selectedIcon: Icon(Icons.home),
-          label: 'الرئيسية',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.wb_sunny_outlined),
-          label: 'الأذكار',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.menu_book_outlined),
-          label: 'المصحف',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.radio_button_checked),
-          label: 'المسبحة',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.favorite_border),
-          label: 'الصلاة على النبي',
-        ),
-      ],
+      onSelected: navigate,
     ),
   );
 }

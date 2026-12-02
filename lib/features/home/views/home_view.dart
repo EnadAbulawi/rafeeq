@@ -5,7 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/app_widgets.dart';
 import '../../adhkar/views/adhkar_reader_view.dart';
 import '../../quran/repositories/quran_repository.dart';
-import '../../quran/views/quran_reader_view.dart';
+import '../../quran/views/open_quran_reader.dart';
 import 'widgets/home_greeting_header.dart';
 import 'widgets/home_verse_card.dart';
 import 'widgets/home_feature_grid.dart';
@@ -15,12 +15,8 @@ class HomeView extends StatelessWidget {
   const HomeView({super.key, required this.controller, required this.navigate});
   final AppController controller;
   final ValueChanged<int> navigate;
-  void read(BuildContext context, ReadingPosition p) => Navigator.push(
-    context,
-    MaterialPageRoute<void>(
-      builder: (_) => QuranReaderView(controller: controller, position: p),
-    ),
-  );
+  void read(BuildContext context, ReadingPosition p) =>
+      openQuranReader(context, controller, p);
   @override
   Widget build(BuildContext context) {
     final morning = controller.clock().hour < 12;

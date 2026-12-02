@@ -51,7 +51,7 @@ ownership of the recordings or grant rights to redistribute recordings.
 ## Dependencies and design
 
 Flutter, sqflite, just_audio, audio_session, flutter_local_notifications,
-flutter_timezone and timezone retain their own licenses. `pubspec.lock` pins
+flutter_timezone, timezone and hijri (BSD-2-Clause) retain their own licenses. `pubspec.lock` pins
 the versions used. The in-app license screen exposes Flutter's collected notices.
 Rafeeq's original UI implementation follows the project's Stitch design export;
 private export metadata and download URLs are not published. No Google or Stitch

@@ -6,7 +6,8 @@ import '../../../app/controllers/app_controller.dart';
 import '../../../shared/widgets/app_widgets.dart';
 import '../../../core/theme/app_theme.dart';
 import '../repositories/quran_repository.dart';
-import 'quran_reader_view.dart';
+import 'open_quran_reader.dart';
+import '../services/qcf_mushaf_service.dart';
 
 class QuranView extends StatefulWidget {
   const QuranView({super.key, required this.controller});
@@ -53,13 +54,8 @@ class _QuranViewState extends State<QuranView> {
     });
   }
 
-  void open(ReadingPosition position) => Navigator.push(
-    context,
-    MaterialPageRoute<void>(
-      builder: (_) =>
-          QuranReaderView(controller: widget.controller, position: position),
-    ),
-  );
+  void open(ReadingPosition position) =>
+      openQuranReader(context, widget.controller, position);
   @override
   void dispose() {
     debounce?.cancel();
@@ -159,6 +155,9 @@ class _QuranViewState extends State<QuranView> {
             itemCount: surahs.length,
             itemBuilder: (context, index) {
               final s = surahs[index];
+              QcfMushafService.prefetch([
+                QcfMushafService.pageFor(ReadingPosition(s, 1)),
+              ]);
               return Padding(
                 padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
                 child: AppSurfaceCard(
@@ -230,6 +229,7 @@ class _QuranViewState extends State<QuranView> {
           itemCount: positions.length,
           itemBuilder: (context, index) {
             final p = ReadingPosition.parse(positions[index]);
+            QcfMushafService.prefetch([QcfMushafService.pageFor(p)]);
             return Padding(
               padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
               child: AppSurfaceCard(

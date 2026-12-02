@@ -9,10 +9,15 @@ import 'package:qcf_quran_plus/qcf_quran_plus.dart' as qcf;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:rafeeq/features/quran/services/qcf_mushaf_service.dart';
 import 'package:rafeeq/app/app.dart';
+import 'package:rafeeq/app/views/splash_view.dart';
+import 'package:rafeeq/app/views/bottom_navigation.dart';
+import 'package:rafeeq/features/home/views/widgets/home_greeting_header.dart';
+import 'package:rafeeq/core/dates/hijri_date.dart';
 import 'package:rafeeq/app/controllers/app_controller.dart';
 import 'package:rafeeq/features/adhkar/models/dhikr.dart';
 import 'package:rafeeq/features/quran/repositories/quran_repository.dart';
 import 'package:rafeeq/features/quran/views/quran_reader_view.dart';
+import 'package:rafeeq/features/quran/views/open_quran_reader.dart';
 import 'package:rafeeq/features/quran/controllers/quran_audio_controller.dart';
 import 'package:rafeeq/features/quran/views/widgets/reader_footer.dart';
 import 'package:rafeeq/features/home/views/widgets/home_feature_tile.dart';
@@ -94,7 +99,7 @@ void main() {
   }
 
   Future<void> tab(WidgetTester tester, int index) async {
-    await tester.tap(find.byType(NavigationDestination).at(index));
+    await tester.tap(find.byKey(ValueKey('nav-$index')));
     await tester.pumpAndSettle();
   }
 
@@ -116,10 +121,15 @@ void main() {
     await pump(tester);
     expect(find.text('السلام عليكم ورحمة الله'), findsOneWidget);
     expect(
-      Directionality.of(tester.element(find.byType(NavigationBar))),
+      Directionality.of(tester.element(find.byType(RafeeqBottomNavigation))),
       TextDirection.rtl,
     );
     expect(app.daily(false), 0);
+    expect(find.text(arabicHijriDate(app.clock())), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('السلام عليكم ورحمة الله')).dy,
+      lessThan(tester.getTopLeft(find.byKey(const Key('home-hijri-date'))).dy),
+    );
     final adhkar = find.ancestor(
       of: find.text('الأذكار اليومية'),
       matching: find.byType(HomeFeatureTile),
@@ -145,6 +155,36 @@ void main() {
     await capture(tester, 'home-light');
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets(
+    'center Quran button is raised and settings belong to bottom navigation',
+    (tester) async {
+      await pump(tester);
+      expect(
+        find.descendant(
+          of: find.byType(HomeGreetingHeader),
+          matching: find.byIcon(Icons.settings_outlined),
+        ),
+        findsNothing,
+      );
+      final button = tester.getRect(find.byKey(const ValueKey('nav-2')));
+      final bar = tester.getRect(find.byType(BottomAppBar));
+      expect(button.center.dx, closeTo(195, 1));
+      expect(button.top, lessThan(bar.top));
+      // Verify that the protruding part is actually tappable, not just painted.
+      await tester.tapAt(Offset(button.center.dx, bar.top - 16));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<RafeeqBottomNavigation>(find.byType(RafeeqBottomNavigation))
+            .selectedIndex,
+        2,
+      );
+      await tab(tester, 4);
+      expect(find.byType(SettingsView), findsOneWidget);
+      await capture(tester, 'bottom-navigation-settings');
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets('tablet pages keep a readable shared content width', (
     tester,
   ) async {
@@ -199,6 +239,7 @@ void main() {
       await pump(tester);
       await tester.tap(find.byTooltip('الإعدادات'));
       await tester.pumpAndSettle();
+      expect(find.text('عن رفيق ومصادره'), findsNothing);
       await tester.tap(find.byType(DropdownButtonFormField<String>).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('الأميري').last);
@@ -295,54 +336,54 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets('minimal splash shows the centered app mark and name', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: const Key('preview'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.create(false),
+          home: const RafeeqSplashView(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('رَفِيق'), findsOneWidget);
+    expect(find.bySemanticsLabel('أيقونة رفيق'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.getCenter(find.text('رَفِيق')).dx, closeTo(195, 1));
+    await capture(tester, 'splash-minimal');
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets(
-    'loading explains real preparation and supports accessible themes',
+    'cold destination enters the reader with the actual page on its first frame',
     (tester) async {
-      tester.view.physicalSize = const Size(320, 640);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      for (final dark in [false, true]) {
-        final stage = dark ? MushafLoadingStage.font : MushafLoadingStage.page;
-        await tester.pumpWidget(
-          RepaintBoundary(
-            key: const Key('preview'),
-            child: MaterialApp(
-              debugShowCheckedModeBanner: false,
-              theme: AppTheme.create(dark),
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(dark ? 2 : 1),
-                  disableAnimations: true,
-                ),
-                child: Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: child!,
-                ),
-              ),
-              home: Scaffold(
-                body: MushafLoadingView(surah: 'البقرة', page: 3, stage: stage),
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('سورة البقرة • الصفحة ٣'), findsOneWidget);
-        expect(find.text('القراءة متاحة دون إنترنت'), findsOneWidget);
-        expect(
-          find.text(
-            dark
-                ? 'جارٍ تجهيز الخط لعرض الآيات بوضوح'
-                : 'جارٍ تجهيز بيانات صفحة المصحف',
-          ),
-          findsOneWidget,
-        );
-        expect(tester.takeException(), isNull);
-        await capture(
-          tester,
-          dark ? 'mushaf-loading-dark-large' : 'mushaf-loading-light',
-        );
-      }
+      await pump(tester);
+      await tester.runAsync(
+        () => openQuranReader(
+          tester.element(find.byType(RafeeqBottomNavigation)),
+          app,
+          const ReadingPosition(3, 1),
+        ),
+      );
+      await tester.pump();
+      // MaterialPageRoute lays out its first frame offstage for hero geometry.
+      expect(
+        find.byType(qcf.QuranPageView, skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(find.byType(MushafLoadingView, skipOffstage: false), findsNothing);
+      expect(find.textContaining('نهيّئ'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.byType(qcf.QuranPageView), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -392,7 +433,15 @@ void main() {
           .jumpTo(0);
       await tester.pumpAndSettle();
       await capture(tester, 'tasbih-light');
-      await tab(tester, 4);
+      await tab(tester, 0);
+      final salawatShortcut = find.ancestor(
+        of: find.text('الصلاة على النبي'),
+        matching: find.byType(HomeFeatureTile),
+      );
+      await tester.ensureVisible(salawatShortcut);
+      await tester.pumpAndSettle();
+      await tester.tap(salawatShortcut);
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('counter-tap')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('counter-tap')));
@@ -438,7 +487,7 @@ void main() {
     app.toggleTheme();
     await pump(tester);
     expect(
-      Theme.of(tester.element(find.byType(NavigationBar))).brightness,
+      Theme.of(tester.element(find.byType(RafeeqBottomNavigation))).brightness,
       Brightness.dark,
     );
     await capture(tester, 'home-dark');

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../app/controllers/app_controller.dart';
 import '../../../shared/widgets/app_widgets.dart';
-import '../../../shared/widgets/sources_view.dart';
 
 class SettingsView extends StatelessWidget {
   const SettingsView({super.key, required this.controller});
@@ -135,19 +134,18 @@ class SettingsView extends StatelessWidget {
                     ),
                   ),
                 ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.info_outline),
-                  title: const Text('عن رفيق ومصادره'),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const SourcesView(),
-                    ),
-                  ),
-                ),
               ],
             ),
+          ),
+          const SizedBox(height: 16),
+          const SelectableText(
+            'النص القرآني: مشروع تنزيل — tanzil.net',
+            style: TextStyle(fontSize: 12),
+          ),
+          TextButton(
+            onPressed: () =>
+                showLicensePage(context: context, applicationName: 'رفيق'),
+            child: const Text('تراخيص المكتبات والخطوط'),
           ),
         ],
       ),

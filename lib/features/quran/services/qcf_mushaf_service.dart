@@ -11,9 +11,45 @@ import 'package:flutter/foundation.dart';
 import 'package:qcf_quran_plus/src/widgets/quran_page/quran_repository.dart'
     as qcf_data;
 
-enum MushafLoadingStage { page, font }
-
 abstract final class QcfMushafService {
+  static final _prefetchQueue = <int>{};
+  static bool _prefetching = false;
+  static bool _backgroundEnabled = false;
+  static void startBackgroundPrefetch(Iterable<int> pages) {
+    _backgroundEnabled = true;
+    prefetch(pages);
+  }
+
+  static void prefetch(Iterable<int> pages) {
+    if (!_backgroundEnabled) return;
+    _prefetchQueue.addAll(
+      pages.where((p) => p >= 1 && p <= 604 && !isPagePrepared(p)),
+    );
+    while (_prefetchQueue.length > 12) {
+      _prefetchQueue.remove(_prefetchQueue.first);
+    }
+    _drainPrefetch();
+  }
+
+  static Future<void> _drainPrefetch() async {
+    if (_prefetching) return;
+    _prefetching = true;
+    try {
+      while (_prefetchQueue.isNotEmpty) {
+        final page = _prefetchQueue.first;
+        _prefetchQueue.remove(page);
+        try {
+          if (!isPagePrepared(page)) await preparePage(page);
+        } catch (_) {
+          /* Foreground opening retains explicit retry handling. */
+        }
+        await Future<void>.delayed(Duration.zero);
+      }
+    } finally {
+      _prefetching = false;
+    }
+  }
+
   static int pageFor(ReadingPosition position) =>
       getPageNumber(position.surah, position.verse);
   static ReadingPosition pageStart(int page) {
@@ -23,23 +59,11 @@ abstract final class QcfMushafService {
 
   static bool isPagePrepared(int page) =>
       qcf_data.QuranRepository.instance.isReady && QcfPageFonts.isReady(page);
-  static Future<void> preparePage(
-    int page, {
-    ValueChanged<MushafLoadingStage>? onStage,
-  }) async {
+  static Future<void> preparePage(int page) async {
     final timer = Stopwatch()..start();
-    onStage?.call(
-      qcf_data.QuranRepository.instance.isReady
-          ? MushafLoadingStage.font
-          : MushafLoadingStage.page,
-    );
     try {
       await Future.wait([
-        qcf_data.QuranRepository.instance.ensureLoaded(604).then((_) {
-          if (!QcfPageFonts.isReady(page)) {
-            onStage?.call(MushafLoadingStage.font);
-          }
-        }),
+        qcf_data.QuranRepository.instance.ensureLoaded(604),
         QcfPageFonts.load(page),
       ]).timeout(const Duration(seconds: 30));
       debugPrint('QCF page $page ready in ${timer.elapsedMilliseconds}ms');
